@@ -11,16 +11,16 @@ jobs:
   build-ubuntu:
     strategy:
       matrix:
-        llvm_version: ["18.1.8", "19.1.7", "20.1.8"]
+        llvm_version: ["18.1.8", "19.1.7", "20.1.8", "21.1.8", "22.1.8"]
         architecture: ["x86_64"]
 
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Checkout LLVM
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: llvm/llvm-project
           ref: llvmorg-${{ matrix.llvm_version }}
@@ -67,7 +67,7 @@ jobs:
           tar -czf clang-format-ubuntu-${{ matrix.architecture }}-${{ matrix.llvm_version }}.tar.gz clang-format
 
       - name: Upload clang-format binary
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: clang-format-ubuntu-${{ matrix.architecture }}-${{ matrix.llvm_version }}
           path: llvm-project/build/bin/clang-format-ubuntu-${{ matrix.architecture }}-${{ matrix.llvm_version }}.tar.gz
@@ -75,16 +75,16 @@ jobs:
   build-windows:
     strategy:
       matrix:
-        llvm_version: ["18.1.8", "19.1.7", "20.1.8"]
+        llvm_version: ["18.1.8", "19.1.7", "20.1.8", "21.1.8", "22.1.8"]
         architecture: ["x86_64", "x86"]
 
     runs-on: windows-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Checkout LLVM
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: llvm/llvm-project
           ref: llvmorg-${{ matrix.llvm_version }}
@@ -95,7 +95,7 @@ jobs:
         run: |
           choco install ninja cmake python3
 
-      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: ilammy/msvc-dev-cmd@v1.13.0
         with:
           arch: ${{ matrix.architecture }}
 
@@ -137,7 +137,7 @@ jobs:
           7z a clang-format-windows-${{ matrix.architecture }}-${{ matrix.llvm_version }}.zip clang-format.exe
 
       - name: Upload clang-format binary
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: clang-format-windows-${{ matrix.architecture }}-${{ matrix.llvm_version }}
           path: llvm-project/build/bin/clang-format-windows-${{ matrix.architecture }}-${{ matrix.llvm_version }}.zip
@@ -145,7 +145,7 @@ jobs:
   build-macos:
     strategy:
       matrix:
-        llvm_version: ["18.1.8", "19.1.7", "20.1.8"]
+        llvm_version: ["18.1.8", "19.1.7", "20.1.8", "21.1.8", "22.1.8"]
         architecture: [arm64, x86_64]
         include:
           - architecture: arm64
@@ -158,10 +158,10 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Checkout LLVM
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: llvm/llvm-project
           ref: llvmorg-${{ matrix.llvm_version }}
@@ -213,7 +213,7 @@ jobs:
           tar -czf clang-format-macos-${{ matrix.architecture }}-${{ matrix.llvm_version }}.tar.gz clang-format
 
       - name: Upload clang-format binary
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: clang-format-macos-${{ matrix.architecture }}-${{ matrix.llvm_version }}
           path: llvm-project/build/bin/clang-format-macos-${{ matrix.architecture }}-${{ matrix.llvm_version }}.tar.gz
@@ -221,19 +221,19 @@ jobs:
   package-macos-universal:
     strategy:
       matrix:
-        llvm_version: ["18.1.8", "19.1.7", "20.1.8"]
+        llvm_version: ["18.1.8", "19.1.7", "20.1.8", "21.1.8", "22.1.8"]
 
     runs-on: macos-26
     needs: build-macos
     steps:
       - name: Download arm64 slice
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: clang-format-macos-arm64-${{ matrix.llvm_version }}
           path: arm64
 
       - name: Download x86_64 slice
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: clang-format-macos-x86_64-${{ matrix.llvm_version }}
           path: x86_64
@@ -257,7 +257,7 @@ jobs:
           tar -czf clang-format-macos-universal-${{ matrix.llvm_version }}.tar.gz clang-format
 
       - name: Upload clang-format universal binary
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: clang-format-macos-universal-${{ matrix.llvm_version }}
           path: clang-format-macos-universal-${{ matrix.llvm_version }}.tar.gz
@@ -266,14 +266,29 @@ jobs:
     needs: [build-ubuntu, build-windows, package-macos-universal]
     runs-on: ubuntu-latest
     steps:
-      - name: Download clang-format artifacts
-        uses: actions/download-artifact@v4
+      - name: Download Ubuntu artifacts
+        uses: actions/download-artifact@v8
         with:
+          pattern: clang-format-ubuntu-*
+          path: artifacts
+          merge-multiple: true
+
+      - name: Download Windows artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: clang-format-windows-*
+          path: artifacts
+          merge-multiple: true
+
+      - name: Download macOS universal artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: clang-format-macos-universal-*
           path: artifacts
           merge-multiple: true
 
       - name: Create Latest release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -283,7 +298,7 @@ jobs:
             Static builds of clang-format for multiple LLVM versions.
             
             **Available versions:**
-            - LLVM 18.1.8, 19.1.7, 20.1.8
+            - LLVM 18.1.8, 19.1.7, 20.1.8, 21.1.8, 22.1.8
             - Ubuntu x86_64 (.tar.gz)
             - Windows x86_64 and x86 (.zip)
             - macOS universal (x86_64 + arm64, macOS 12+, .tar.gz)
