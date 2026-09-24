@@ -11,7 +11,7 @@ jobs:
   build-ubuntu:
     strategy:
       matrix:
-        llvm_version: ["18.1.8", "19.1.7", "20.1.8", "21.1.8", "22.1.8"]
+        llvm_version: ["21.1.8", "22.1.8", "23.1.2"]
         architecture: ["x86_64"]
 
     runs-on: ubuntu-latest
@@ -75,7 +75,7 @@ jobs:
   build-windows:
     strategy:
       matrix:
-        llvm_version: ["18.1.8", "19.1.7", "20.1.8", "21.1.8", "22.1.8"]
+        llvm_version: ["21.1.8", "22.1.8", "23.1.2"]
         architecture: ["x86_64", "x86"]
 
     runs-on: windows-latest
@@ -145,7 +145,7 @@ jobs:
   build-macos:
     strategy:
       matrix:
-        llvm_version: ["18.1.8", "19.1.7", "20.1.8", "21.1.8", "22.1.8"]
+        llvm_version: ["21.1.8", "22.1.8", "23.1.2"]
         architecture: [arm64, x86_64]
         include:
           - architecture: arm64
@@ -221,7 +221,7 @@ jobs:
   package-macos-universal:
     strategy:
       matrix:
-        llvm_version: ["18.1.8", "19.1.7", "20.1.8", "21.1.8", "22.1.8"]
+        llvm_version: ["21.1.8", "22.1.8", "23.1.2"]
 
     runs-on: macos-26
     needs: build-macos
@@ -298,7 +298,7 @@ jobs:
             Static builds of clang-format for multiple LLVM versions.
             
             **Available versions:**
-            - LLVM 18.1.8, 19.1.7, 20.1.8, 21.1.8, 22.1.8
+            - LLVM 21.1.8, 22.1.8, 23.1.2
             - Ubuntu x86_64 (.tar.gz)
             - Windows x86_64 and x86 (.zip)
             - macOS universal (x86_64 + arm64, macOS 12+, .tar.gz)
