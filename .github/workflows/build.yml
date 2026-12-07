@@ -1,4 +1,4 @@
-name: Build clang-format static
+name: Build clang-format and clang-tidy static
 
 permissions:
   contents: write
@@ -32,13 +32,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ninja-build cmake python3 build-essential
 
-      - name: Build clang-format static
+      - name: Build clang-format and clang-tidy static
         run: |
           cd llvm-project
           cmake -G Ninja -Bbuild \
             -DCMAKE_BUILD_TYPE=MinSizeRel \
             -DLLVM_BUILD_STATIC=ON \
-            -DLLVM_ENABLE_PROJECTS=clang \
+            -DLLVM_ENABLE_PROJECTS="clang;clang-tools-extra" \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DLLVM_LINK_LLVM_DYLIB=OFF \
+            -DCLANG_LINK_CLANG_DYLIB=OFF \
             -DLLVM_TARGETS_TO_BUILD="X86" \
             -DLLVM_INCLUDE_TESTS=OFF \
             -DLLVM_INCLUDE_EXAMPLES=OFF \
@@ -55,22 +58,32 @@ jobs:
             -DCLANG_ENABLE_LIBXML2=OFF \
             -DCLANG_INCLUDE_TESTS=OFF \
             -DCLANG_INCLUDE_DOCS=OFF \
-            -DCLANG_ENABLE_STATIC_ANALYZER=OFF \
+            -DCLANG_ENABLE_STATIC_ANALYZER=ON \
             -DCLANG_ENABLE_ARCMT=OFF \
             -DCLANG_ENABLE_FORMAT=ON \
             ./llvm
-          ninja -C build clang-format
+          ninja -C build clang-format clang-tidy clang-resource-headers
+          build/bin/clang-format --version
+          build/bin/clang-tidy --version
+          build/bin/clang-tidy --list-checks -checks='clang-analyzer-*'
 
-      - name: Package clang-format binary
+      - name: Package clang-format and clang-tidy binaries
         run: |
           cd llvm-project/build/bin
           tar -czf clang-format-ubuntu-${{ matrix.architecture }}-${{ matrix.llvm_version }}.tar.gz clang-format
+          tar -czf clang-tidy-ubuntu-${{ matrix.architecture }}-${{ matrix.llvm_version }}.tar.gz -C .. bin/clang-tidy lib/clang
 
       - name: Upload clang-format binary
         uses: actions/upload-artifact@v7
         with:
           name: clang-format-ubuntu-${{ matrix.architecture }}-${{ matrix.llvm_version }}
           path: llvm-project/build/bin/clang-format-ubuntu-${{ matrix.architecture }}-${{ matrix.llvm_version }}.tar.gz
+
+      - name: Upload clang-tidy binary
+        uses: actions/upload-artifact@v7
+        with:
+          name: clang-tidy-ubuntu-${{ matrix.architecture }}-${{ matrix.llvm_version }}
+          path: llvm-project/build/bin/clang-tidy-ubuntu-${{ matrix.architecture }}-${{ matrix.llvm_version }}.tar.gz
 
   build-windows:
     strategy:
@@ -99,13 +112,16 @@ jobs:
         with:
           arch: ${{ matrix.architecture }}
 
-      - name: Build clang-format static
+      - name: Build clang-format and clang-tidy static
         run: |
           cd llvm-project
           cmake -G Ninja -B build `
             -DCMAKE_BUILD_TYPE=MinSizeRel `
             -DLLVM_BUILD_STATIC=ON `
-            -DLLVM_ENABLE_PROJECTS=clang `
+            -DLLVM_ENABLE_PROJECTS="clang;clang-tools-extra" `
+            -DBUILD_SHARED_LIBS=OFF `
+            -DLLVM_LINK_LLVM_DYLIB=OFF `
+            -DCLANG_LINK_CLANG_DYLIB=OFF `
             -DLLVM_TARGETS_TO_BUILD="X86" `
             -DLLVM_INCLUDE_TESTS=OFF `
             -DLLVM_INCLUDE_EXAMPLES=OFF `
@@ -122,25 +138,49 @@ jobs:
             -DCLANG_ENABLE_LIBXML2=OFF `
             -DCLANG_INCLUDE_TESTS=OFF `
             -DCLANG_INCLUDE_DOCS=OFF `
-            -DCLANG_ENABLE_STATIC_ANALYZER=OFF `
+            -DCLANG_ENABLE_STATIC_ANALYZER=ON `
             -DCLANG_ENABLE_ARCMT=OFF `
             -DCLANG_ENABLE_FORMAT=ON `
             -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded `
             -DCMAKE_CXX_FLAGS="/MT" `
             -DCMAKE_C_FLAGS="/MT" `
             ./llvm
-          ninja -C build clang-format
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ninja -C build clang-format clang-tidy clang-resource-headers
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./build/bin/clang-format.exe --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./build/bin/clang-tidy.exe --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./build/bin/clang-tidy.exe --list-checks -checks='clang-analyzer-*'
 
-      - name: Package clang-format binary
+      - name: Package clang-format and clang-tidy binaries
         run: |
           cd llvm-project/build/bin
           7z a clang-format-windows-${{ matrix.architecture }}-${{ matrix.llvm_version }}.zip clang-format.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake -E copy_directory ../lib/clang clang-tidy-package/lib/clang
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake -E make_directory clang-tidy-package/bin
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake -E copy clang-tidy.exe clang-tidy-package/bin/clang-tidy.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Push-Location clang-tidy-package
+          7z a ../clang-tidy-windows-${{ matrix.architecture }}-${{ matrix.llvm_version }}.zip ./bin ./lib
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
 
       - name: Upload clang-format binary
         uses: actions/upload-artifact@v7
         with:
           name: clang-format-windows-${{ matrix.architecture }}-${{ matrix.llvm_version }}
           path: llvm-project/build/bin/clang-format-windows-${{ matrix.architecture }}-${{ matrix.llvm_version }}.zip
+
+      - name: Upload clang-tidy binary
+        uses: actions/upload-artifact@v7
+        with:
+          name: clang-tidy-windows-${{ matrix.architecture }}-${{ matrix.llvm_version }}
+          path: llvm-project/build/bin/clang-tidy-windows-${{ matrix.architecture }}-${{ matrix.llvm_version }}.zip
 
   build-macos:
     strategy:
@@ -172,12 +212,15 @@ jobs:
         run: |
           brew install cmake ninja gcc@14
 
-      - name: Build clang-format static
+      - name: Build clang-format and clang-tidy static
         run: |
           cd llvm-project
           cmake -G Ninja -Bbuild \
             -DCMAKE_BUILD_TYPE=MinSizeRel \
-            -DLLVM_ENABLE_PROJECTS=clang \
+            -DLLVM_ENABLE_PROJECTS="clang;clang-tools-extra" \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DLLVM_LINK_LLVM_DYLIB=OFF \
+            -DCLANG_LINK_CLANG_DYLIB=OFF \
             -DLLVM_TARGETS_TO_BUILD="${{ matrix.llvm_target }}" \
             -DCMAKE_CXX_FLAGS="-static-libgcc -static-libstdc++ -flto -ffunction-sections -fdata-sections" \
             -DCMAKE_EXE_LINKER_FLAGS="-Wl,-dead_strip" \
@@ -199,24 +242,35 @@ jobs:
             -DCLANG_ENABLE_LIBXML2=OFF \
             -DCLANG_INCLUDE_TESTS=OFF \
             -DCLANG_INCLUDE_DOCS=OFF \
-            -DCLANG_ENABLE_STATIC_ANALYZER=OFF \
+            -DCLANG_ENABLE_STATIC_ANALYZER=ON \
             -DCLANG_ENABLE_ARCMT=OFF \
             -DCLANG_ENABLE_FORMAT=ON \
             -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
             ./llvm
-          ninja -C build clang-format
+          ninja -C build clang-format clang-tidy clang-resource-headers
+          build/bin/clang-format --version
+          build/bin/clang-tidy --version
+          build/bin/clang-tidy --list-checks -checks='clang-analyzer-*'
           otool -L build/bin/clang-format
+          otool -L build/bin/clang-tidy
 
-      - name: Package clang-format binary
+      - name: Package clang-format and clang-tidy binaries
         run: |
           cd llvm-project/build/bin
           tar -czf clang-format-macos-${{ matrix.architecture }}-${{ matrix.llvm_version }}.tar.gz clang-format
+          tar -czf clang-tidy-macos-${{ matrix.architecture }}-${{ matrix.llvm_version }}.tar.gz -C .. bin/clang-tidy lib/clang
 
       - name: Upload clang-format binary
         uses: actions/upload-artifact@v7
         with:
           name: clang-format-macos-${{ matrix.architecture }}-${{ matrix.llvm_version }}
           path: llvm-project/build/bin/clang-format-macos-${{ matrix.architecture }}-${{ matrix.llvm_version }}.tar.gz
+
+      - name: Upload clang-tidy binary
+        uses: actions/upload-artifact@v7
+        with:
+          name: clang-tidy-macos-${{ matrix.architecture }}-${{ matrix.llvm_version }}
+          path: llvm-project/build/bin/clang-tidy-macos-${{ matrix.architecture }}-${{ matrix.llvm_version }}.tar.gz
 
   package-macos-universal:
     strategy:
@@ -238,6 +292,18 @@ jobs:
           name: clang-format-macos-x86_64-${{ matrix.llvm_version }}
           path: x86_64
 
+      - name: Download clang-tidy arm64 slice
+        uses: actions/download-artifact@v8
+        with:
+          name: clang-tidy-macos-arm64-${{ matrix.llvm_version }}
+          path: tidy-arm64
+
+      - name: Download clang-tidy x86_64 slice
+        uses: actions/download-artifact@v8
+        with:
+          name: clang-tidy-macos-x86_64-${{ matrix.llvm_version }}
+          path: tidy-x86_64
+
       - name: Create universal binary
         run: |
           ver=${{ matrix.llvm_version }}
@@ -247,20 +313,38 @@ jobs:
           lipo -archs clang-format
           file clang-format
 
+          mkdir -p bin
+          tar -xzf tidy-arm64/clang-tidy-macos-arm64-${{ matrix.llvm_version }}.tar.gz -C tidy-arm64
+          tar -xzf tidy-x86_64/clang-tidy-macos-x86_64-${{ matrix.llvm_version }}.tar.gz -C tidy-x86_64
+          lipo -create tidy-arm64/bin/clang-tidy tidy-x86_64/bin/clang-tidy -output bin/clang-tidy
+          cp -R tidy-arm64/lib ./lib
+          lipo -archs bin/clang-tidy
+          file bin/clang-tidy
+
       - name: Smoke test universal binary
         run: |
           ./clang-format --version
           arch -x86_64 ./clang-format --version
+          ./bin/clang-tidy --version
+          arch -x86_64 ./bin/clang-tidy --version
+          ./bin/clang-tidy --list-checks -checks='clang-analyzer-*'
 
-      - name: Package clang-format universal binary
+      - name: Package clang-format and clang-tidy universal binaries
         run: |
           tar -czf clang-format-macos-universal-${{ matrix.llvm_version }}.tar.gz clang-format
+          tar -czf clang-tidy-macos-universal-${{ matrix.llvm_version }}.tar.gz bin/clang-tidy lib
 
       - name: Upload clang-format universal binary
         uses: actions/upload-artifact@v7
         with:
           name: clang-format-macos-universal-${{ matrix.llvm_version }}
           path: clang-format-macos-universal-${{ matrix.llvm_version }}.tar.gz
+
+      - name: Upload clang-tidy universal binary
+        uses: actions/upload-artifact@v7
+        with:
+          name: clang-tidy-macos-universal-${{ matrix.llvm_version }}
+          path: clang-tidy-macos-universal-${{ matrix.llvm_version }}.tar.gz
 
   release:
     needs: [build-ubuntu, build-windows, package-macos-universal]
@@ -280,10 +364,31 @@ jobs:
           path: artifacts
           merge-multiple: true
 
+      - name: Download Ubuntu clang-tidy artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: clang-tidy-ubuntu-*
+          path: artifacts
+          merge-multiple: true
+
+      - name: Download Windows clang-tidy artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: clang-tidy-windows-*
+          path: artifacts
+          merge-multiple: true
+
       - name: Download macOS universal artifacts
         uses: actions/download-artifact@v8
         with:
           pattern: clang-format-macos-universal-*
+          path: artifacts
+          merge-multiple: true
+
+      - name: Download macOS universal clang-tidy artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: clang-tidy-macos-universal-*
           path: artifacts
           merge-multiple: true
 
@@ -295,7 +400,7 @@ jobs:
           tag_name: latest
           name: "Latest Build"
           body: |
-            Static builds of clang-format for multiple LLVM versions.
+            Static builds of clang-format and clang-tidy for multiple LLVM versions.
             
             **Available versions:**
             - LLVM 21.1.8, 22.1.8, 23.1.2
@@ -303,6 +408,7 @@ jobs:
             - Windows x86_64 and x86 (.zip)
             - macOS universal (x86_64 + arm64, macOS 12+, .tar.gz)
             
-            Download the appropriate archive for your platform and extract the binary.
+            clang-tidy archives also include Clang's built-in headers, required to parse source files.
+            Download the appropriate archive for your platform and extract it. clang-tidy is in bin/; preserve the bin/ and lib/ directory layout.
           prerelease: true
           files: artifacts/*
