@@ -184,12 +184,13 @@ jobs:
 
   build-macos:
     strategy:
+      fail-fast: false
       matrix:
         llvm_version: ["21.1.8", "22.1.8", "23.1.2"]
         architecture: [arm64, x86_64]
         include:
           - architecture: arm64
-            runner: macos-14
+            runner: macos-15
             llvm_target: AArch64
           - architecture: x86_64
             runner: macos-15-intel
@@ -212,7 +213,7 @@ jobs:
         run: |
           brew install cmake ninja gcc@14
 
-      - name: Build clang-format and clang-tidy static
+      - name: Configure clang-format and clang-tidy static
         run: |
           cd llvm-project
           cmake -G Ninja -Bbuild \
@@ -222,7 +223,9 @@ jobs:
             -DLLVM_LINK_LLVM_DYLIB=OFF \
             -DCLANG_LINK_CLANG_DYLIB=OFF \
             -DLLVM_TARGETS_TO_BUILD="${{ matrix.llvm_target }}" \
-            -DCMAKE_CXX_FLAGS="-static-libgcc -static-libstdc++ -flto -ffunction-sections -fdata-sections" \
+            -DCMAKE_CXX_FLAGS="-static-libgcc -static-libstdc++ -ffunction-sections -fdata-sections" \
+            -DLLVM_ENABLE_LTO=OFF \
+            -DLLVM_PARALLEL_LINK_JOBS=1 \
             -DCMAKE_EXE_LINKER_FLAGS="-Wl,-dead_strip" \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 \
             -DCMAKE_CXX_COMPILER=g++-14 \
@@ -247,7 +250,16 @@ jobs:
             -DCLANG_ENABLE_FORMAT=ON \
             -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
             ./llvm
-          ninja -C build clang-format clang-tidy clang-resource-headers
+
+      - name: Build clang-format and clang-tidy static
+        run: |
+          # Avoid Ninja's default CPU count + 2 on memory-intensive clang-tidy builds.
+          ninja -C llvm-project/build -j "$(sysctl -n hw.logicalcpu)" clang-format clang-tidy clang-resource-headers
+
+      - name: Smoke test clang-format and clang-tidy
+        timeout-minutes: 5
+        run: |
+          cd llvm-project
           build/bin/clang-format --version
           build/bin/clang-tidy --version
           build/bin/clang-tidy --list-checks -checks='clang-analyzer-*'
